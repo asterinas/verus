@@ -141,6 +141,7 @@ pub struct Ctx {
     pub query_result_observer: Option<
         std::rc::Rc<std::cell::RefCell<dyn air::query_result_observer::QueryResultObserver>>,
     >,
+    pub(crate) type_tag_hashes: RefCell<HashMap<BigUint, Path>>,
     pub arch_word_bits: ArchWordBits,
 }
 
@@ -271,6 +272,7 @@ fn datatypes_invs(
                         TypX::Decorate(..) => unreachable!("TypX::Decorate"),
                         TypX::Boxed(_) => {}
                         TypX::TypeId => {}
+                        TypX::Primitive(Primitive::TypeTag, _) => {}
                         TypX::Opaque { .. } => {}
                         TypX::Bool => {}
                         TypX::Float(_) => {}
@@ -866,6 +868,7 @@ impl Ctx {
         let quantifier_count = RefCell::new(HashMap::new());
         let string_hashes = RefCell::new(HashMap::new());
         let byte_string_hashes = RefCell::new(HashMap::new());
+        let type_tag_hashes = RefCell::new(HashMap::new());
 
         let mut fndef_type_set = HashSet::new();
         for fndef_type in fndef_types.iter() {
@@ -923,6 +926,7 @@ impl Ctx {
             observer,
             air_observer,
             query_result_observer,
+            type_tag_hashes,
             arch_word_bits: krate.arch.word_bits,
             opaque_type_map,
         })
