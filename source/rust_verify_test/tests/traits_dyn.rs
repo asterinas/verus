@@ -971,3 +971,54 @@ test_verify_crates! {
         },
     ] => Err(err) => assert_vir_error_msg(err, "crate `b` makes trait `t::T` not Verus dyn-compatible (specification of function t::T::all_same uses Self outside of the receiver), but crate `a` already treats `t::T` as Verus dyn-compatible")
 }
+
+test_verify_one_file! {
+    #[test] dyn_supertrait_transitive verus_code! {
+        trait P { spec fn p(&self) -> u64; }
+        trait Q: P { spec fn q(&self) -> u64; }
+        trait R: Q { fn r(&self) -> u64; }
+        fn needs_p<X: P + ?Sized>(x: &X) -> u64 { 0 }
+        fn test(x: &dyn R) -> u64 { needs_p(x) }
+    } => Ok(())
+}
+
+test_verify_one_file! {
+    #[test] dyn_supertrait_transitive_depth4 verus_code! {
+        trait T1 { spec fn f1(&self) -> u64; }
+        trait T2: T1 { spec fn f2(&self) -> u64; }
+        trait T3: T2 { spec fn f3(&self) -> u64; }
+        trait T4: T3 { fn f4(&self) -> u64; }
+        fn needs1<X: T1 + ?Sized>(x: &X) -> u64 { 0 }
+        fn test(x: &dyn T4) -> u64 { needs1(x) }
+    } => Ok(())
+}
+
+test_verify_one_file! {
+    #[test] dyn_supertrait_transitive_substitution verus_code! {
+        trait P<A> { spec fn p(&self, a: A) -> u64; }
+        trait Q<B>: P<B> { spec fn q(&self) -> u64; }
+        trait R: Q<u8> { fn r(&self) -> u64; }
+        fn needs_p<X: P<u8> + ?Sized>(x: &X) -> u64 { 0 }
+        fn test(x: &dyn R) -> u64 { needs_p(x) }
+    } => Ok(())
+}
+
+test_verify_one_file! {
+    #[test] dyn_supertrait_transitive_diamond verus_code! {
+        trait A { spec fn a(&self) -> u64; }
+        trait B: A { spec fn b(&self) -> u64; }
+        trait C: A { spec fn c(&self) -> u64; }
+        trait D: B + C { fn d(&self) -> u64; }
+        fn needs_a<X: A + ?Sized>(x: &X) -> u64 { 0 }
+        fn test(x: &dyn D) -> u64 { needs_a(x) }
+    } => Ok(())
+}
+
+test_verify_one_file! {
+    #[test] dyn_supertrait_transitive_two_instantiations verus_code! {
+        trait P<A> { spec fn p(&self, a: A) -> u64; }
+        trait Q: P<u8> + P<u16> { fn q(&self) -> u64; }
+        fn needs_p<A, X: P<A> + ?Sized>(x: &X) { }
+        fn test(x: &dyn Q) { needs_p::<u8, _>(x); needs_p::<u16, _>(x); }
+    } => Ok(())
+}
