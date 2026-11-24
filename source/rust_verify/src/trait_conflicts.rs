@@ -403,9 +403,19 @@ pub(crate) fn gen_check_trait_impl_conflicts(
     let dyn_traits: HashSet<Path> = vir::traits::get_dyn_traits(vir_crate);
     let traits_by_path: HashMap<Path, &vir::ast::Trait> =
         vir_crate.traits.iter().map(|t| (t.x.name.clone(), t)).collect();
+    let unsized_blanketed: HashSet<Path> = vir_crate
+        .trait_impls
+        .iter()
+        .filter(|ti| vir::traits::is_unsized_blanket_impl(ti))
+        .map(|ti| ti.x.trait_path.clone())
+        .collect();
     let mut n_trait: usize = 0;
     for t in &vir_crate.traits {
         if !dyn_traits.contains(&t.x.name) {
+            continue;
+        }
+        if unsized_blanketed.contains(&t.x.name) && vir::traits::is_tolerated_blanket_trait(t) {
+            n_trait += 1;
             continue;
         }
         let name = state.trait_name(&t.x.name);
@@ -512,7 +522,13 @@ pub(crate) fn gen_check_trait_impl_conflicts(
             // An impl has to supply the supertrait's associated types, and we do
             // not model those here yet.
             match traits_by_path.get(&u_path) {
-                Some(u) if u.x.assoc_typs.len() == 0 => {}
+                Some(u) if u.x.assoc_typs.len() == 0 => {
+                    if unsized_blanketed.contains(&u_path)
+                        && vir::traits::is_tolerated_blanket_trait(u)
+                    {
+                        continue;
+                    }
+                }
                 _ => continue,
             }
             let u_name = state.trait_name(&u_path);
