@@ -2514,6 +2514,13 @@ pub fn type_id_of<T: ?Sized>(_x: &T) -> core::any::TypeId {
     unimplemented!();
 }
 
+/// The value inside a trait object, read back at type `S`.
+#[cfg(verus_keep_ghost)]
+#[rustc_diagnostic_item = "verus::verus_builtin::dyn_value"]
+pub fn dyn_value<S, T: ?Sized>(_x: &T) -> S {
+    unimplemented!();
+}
+
 #[cfg(verus_keep_ghost)]
 #[rustc_diagnostic_item = "verus::verus_builtin::is_smaller_than"]
 pub fn is_smaller_than<A, B>(_: A, _: B) -> bool {

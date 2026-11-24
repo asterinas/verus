@@ -412,9 +412,19 @@ pub(crate) fn gen_check_trait_impl_conflicts(
     // This works around https://github.com/rust-lang/rust/issues/57893 .
     // This (and vir::traits::get_dyn_traits) can be removed when that issue is fixed.
     let dyn_traits: HashSet<Path> = vir::traits::get_dyn_traits(vir_crate);
+    let unsized_blanketed: HashSet<Path> = vir_crate
+        .trait_impls
+        .iter()
+        .filter(|ti| vir::traits::is_unsized_blanket_impl(ti))
+        .map(|ti| ti.x.trait_path.clone())
+        .collect();
     let mut n_trait: usize = 0;
     for t in &vir_crate.traits {
         if !dyn_traits.contains(&t.x.name) {
+            continue;
+        }
+        if unsized_blanketed.contains(&t.x.name) && vir::traits::is_tolerated_blanket_trait(t) {
+            n_trait += 1;
             continue;
         }
         let name = state.trait_name(&t.x.name);
