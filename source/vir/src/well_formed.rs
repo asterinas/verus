@@ -113,10 +113,12 @@ impl EmitError for EmitErrorState {
 /// trait hasn't been computed yet.
 pub fn finish_dyn_compatability_checks(
     krate: &Krate,
+    other_crates: &[Krate],
     checks: Vec<DynCompatabilityChecks>,
 ) -> Result<(), Vec<VirErr>> {
     let mut trait_map = HashMap::new();
-    for traitt in krate.traits.iter() {
+    // Imported crates first, so a trait in the crate being verified wins any collision.
+    for traitt in other_crates.iter().flat_map(|k| k.traits.iter()).chain(krate.traits.iter()) {
         trait_map.insert(traitt.x.name.clone(), traitt.clone());
     }
 
