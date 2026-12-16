@@ -1352,3 +1352,67 @@ test_verify_one_file! {
         }
     } => Ok(())
 }
+
+// The built-in impl `dyn T: T` must satisfy trait bounds in impl selection, not
+// only at call sites: a trait impl bounded by `M: T` has to unfold at `M = dyn T`.
+test_verify_one_file! {
+    #[test] dyn_bound_trait_impl_unfolds verus_code! {
+        pub trait A { fn a(&self); }
+        pub struct W<'a, M: ?Sized>(pub &'a M);
+        pub trait R { spec fn p(&self) -> bool; }
+        impl<M: A + ?Sized> R for W<'_, M> { open spec fn p(&self) -> bool { true } }
+        proof fn test(w: W<'_, dyn A>) { assert(w.p()); }
+    } => Ok(())
+}
+
+test_verify_one_file! {
+    #[test] dyn_bound_trait_impl_unfolds_via_supertrait verus_code! {
+        pub trait A { fn a(&self); }
+        pub trait B: A { fn b(&self); }
+        pub struct W<'a, M: ?Sized>(pub &'a M);
+        pub trait R { spec fn p(&self) -> bool; }
+        impl<M: A + ?Sized> R for W<'_, M> { open spec fn p(&self) -> bool { true } }
+        proof fn test(w: W<'_, dyn B>) { assert(w.p()); }
+    } => Ok(())
+}
+
+test_verify_one_file! {
+    #[test] dyn_bound_trait_impl_exec_ensures verus_code! {
+        pub trait A { fn a(&self); }
+        pub struct W<'a, M: ?Sized>(pub &'a M, pub u64);
+        pub trait R { spec fn p(&self) -> u64; fn get(&self) -> (r: u64) ensures r == self.p(); }
+        impl<M: A + ?Sized> R for W<'_, M> {
+            open spec fn p(&self) -> u64 { self.1 }
+            fn get(&self) -> (r: u64) { self.1 }
+        }
+        fn test(w: &W<'_, dyn A>) { let r = w.get(); assert(r == w.1); }
+    } => Ok(())
+}
+
+// The axiom adds no facts beyond the bound itself.
+test_verify_one_file! {
+    #[test] dyn_bound_trait_impl_no_false verus_code! {
+        pub trait A { fn a(&self); }
+        pub struct W<'a, M: ?Sized>(pub &'a M);
+        pub trait R { spec fn p(&self) -> bool; }
+        impl<M: A + ?Sized> R for W<'_, M> { open spec fn p(&self) -> bool { true } }
+        proof fn test(w: W<'_, dyn A>) {
+            assert(w.p());
+            assert(false); // FAILS
+        }
+    } => Err(err) => assert_one_fails(err)
+}
+
+// Limitation: traits with type parameters get no `dyn T: T` bound, since it would
+// have to be guarded by the trait's bounds on its parameters.
+test_verify_one_file! {
+    #[test] dyn_bound_trait_impl_generic_trait_unsupported verus_code! {
+        pub trait P<X> { fn a(&self, x: X); }
+        pub struct W<'a, M: ?Sized>(pub &'a M);
+        pub trait R { spec fn p(&self) -> bool; }
+        impl<M: P<u8> + ?Sized> R for W<'_, M> { open spec fn p(&self) -> bool { true } }
+        proof fn test(w: W<'_, dyn P<u8>>) {
+            assert(w.p()); // FAILS
+        }
+    } => Err(err) => assert_one_fails(err)
+}

@@ -1329,6 +1329,37 @@ pub fn trait_decls_to_air(ctx: &Ctx, krate: &crate::sst::KrateSst) -> Commands {
             commands.push(Arc::new(CommandX::Global(decl_trait_id)));
             commands.push(Arc::new(CommandX::Global(decl_to_dyn)));
 
+            // A0: the built-in impl `dyn T: T`.
+            //   tr_bound%T(DYN%T)
+            //
+            // Every user impl gets its tr_bound axiom from trait_impl_to_air; this
+            // one has no impl item, so without it a trait impl bounded by `M: T`
+            // says nothing at `M = dyn T` (inherent items are unaffected, since
+            // they carry no tr_bound guard). The supertrait axioms of
+            // trait_bound_axioms then give `dyn T: U` for each supertrait `U`.
+            //
+            // Sound for the traits compute_dyn_compatibility accepts: those
+            // conditions are what make `dyn T` behave as an implementation of `T`.
+            // Restricted further to traits with no type parameters or associated
+            // types. With a parameter `A`, the axiom would have to be guarded by
+            // the trait's bounds on `A` (an unguarded `forall A. tr_bound%T(DYN%T(A), A)`
+            // would imply them for every `A`), and `dyn T` fixes each associated
+            // type, which `DYN%T` does not record.
+            if tr.x.typ_params.is_empty()
+                && tr.x.assoc_typs.is_empty()
+                && matches!(tr.x.dyn_compatible.as_deref(), Some(crate::ast::DynCompatible::Accept))
+            {
+                let dyn_self =
+                    Arc::new(TypX::Dyn(tr.x.name.clone(), Arc::new(vec![]), Arc::new(vec![])));
+                if let Some(bound) = trait_bound_to_air(
+                    ctx,
+                    &TraitId::Path(tr.x.name.clone()),
+                    &Arc::new(vec![dyn_self]),
+                ) {
+                    commands.push(Arc::new(CommandX::Global(mk_unnamed_axiom(bound))));
+                }
+            }
+
             // Typing axiom for to_dyn:
             //   forall Self, A1..Am, x. has_type(x, Self) ==>
             //     has_type(to_dyn%T(Self, A1..Am, x), DYN%T(A1..Am))

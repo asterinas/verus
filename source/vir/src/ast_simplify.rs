@@ -1857,6 +1857,19 @@ pub fn merge_krates(
     merged_traits: &crate::traits::MergedTraits,
 ) -> Result<Krate, VirErr> {
     let merged_arch = krate_merge_arch(&krates[0], &krates[1..])?;
+    // `merged_traits` is built before `set_krate_dyn_compatibility` runs on the
+    // current crate, so its copies of this crate's traits have no
+    // `dyn_compatible`. Take it from whichever input crate computed it; that
+    // function already rejects crates that disagree.
+    let mut dyn_compatible: std::collections::HashMap<Path, Arc<crate::ast::DynCompatible>> =
+        std::collections::HashMap::new();
+    for k in krates.iter() {
+        for tr in k.traits.iter() {
+            if let Some(d) = &tr.x.dyn_compatible {
+                dyn_compatible.entry(tr.x.name.clone()).or_insert_with(|| d.clone());
+            }
+        }
+    }
     let mut krates = krates.into_iter();
     let mut kratex: KrateX = (*krates.next().expect("at least one crate")).clone();
     kratex.arch = merged_arch;
@@ -1886,6 +1899,13 @@ pub fn merge_krates(
         kratex.path_as_rust_names.extend(path_as_rust_names.clone());
     }
     kratex.traits = merged_traits.traits.clone();
+    for tr in kratex.traits.iter_mut() {
+        if tr.x.dyn_compatible.is_none() {
+            if let Some(d) = dyn_compatible.get(&tr.x.name) {
+                Arc::make_mut(tr).x.dyn_compatible = Some(d.clone());
+            }
+        }
+    }
     kratex.trait_impls = merged_traits.trait_impls.clone();
     Ok(Arc::new(kratex))
 }
